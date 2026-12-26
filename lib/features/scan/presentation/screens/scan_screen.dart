@@ -26,7 +26,9 @@ import 'package:paperwise_pdf_maker/features/scan/presentation/widgets/image_pre
 import 'package:reorderable_grid_view/reorderable_grid_view.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
-  const ScanScreen({super.key});
+  const ScanScreen({super.key, this.initialImages = const []});
+
+  final List<File> initialImages;
 
   @override
   ConsumerState<ScanScreen> createState() => _ScanScreenState();
@@ -45,6 +47,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedImages.addAll(widget.initialImages);
     final settings = ref.read(settingsProvider).settings;
     if (settings.enableTempCleanup) {
       unawaited(

@@ -32,7 +32,7 @@ PDFs are stored locally on your device. PaperWise is ad-free.
 
 ## Build from source
 
-The project uses Flutter. The repository's `.fvmrc` pins Flutter 3.22.2; install that version with [FVM](https://fvm.app/) or use a compatible Flutter SDK.
+The project uses Flutter. The repository's `.fvmrc` pins Flutter 3.32.8; install that version with [FVM](https://fvm.app/) or use a compatible Flutter SDK.
 
 ```sh
 git clone https://github.com/prateek54353/PaperWise.git

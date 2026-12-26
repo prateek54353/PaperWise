@@ -82,6 +82,7 @@ android {
             // Enable code shrinking and obfuscation
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             
             // Use release signing if available, otherwise unsigned
             if (hasReleaseSigning) {
@@ -92,6 +93,10 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
 
 flutter {

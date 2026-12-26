@@ -1,8 +1,7 @@
+import 'package:paperwise_pdf_maker/core/services/native_bridge.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfx/pdfx.dart' as pdfx;
 import 'package:paperwise_pdf_maker/features/library/domain/entities/pdf_entity.dart';
 import 'package:paperwise_pdf_maker/features/library/presentation/providers/library_provider.dart';
@@ -106,145 +105,22 @@ class _PdfSplitScreenState extends ConsumerState<PdfSplitScreen> {
     }
 
     try {
-      final pdfBytes = await widget.pdf.file.readAsBytes();
-      final pdfDoc = await pdfx.PdfDocument.openData(pdfBytes);
-      
       final createdPdfs = <PdfEntity>[];
       final prefix = _prefixController.text.trim();
-      
-      if (_splitMode == SplitMode.selectedPages) {
-        // Create ONE PDF with all selected pages
-        final sortedPages = _selectedPages.toList()..sort();
-        final mergedPdf = pw.Document();
-        var pageCount = 0;
-        
-        for (final pageIndex in sortedPages) {
-          try {
-            final page = await pdfDoc.getPage(pageIndex);
-            
-            // Try rendering with progressively higher resolutions for better quality
-            List<int> resolutions = [3, 2, 1];
-            Uint8List? pageBytes;
-            
-            for (final resolution in resolutions) {
-              try {
-                final pageImage = await page.render(
-                  width: page.width * resolution,
-                  height: page.height * resolution,
-                );
-                pageBytes = pageImage?.bytes;
-                if (pageBytes != null && pageBytes.isNotEmpty) {
-                  debugPrint('Rendered page $pageIndex at ${resolution}x resolution');
-                  break;
-                }
-              } catch (renderError) {
-                debugPrint('Render failed at ${resolution}x for page $pageIndex: $renderError');
-                continue;
-              }
-            }
-            
-            if (pageBytes != null && pageBytes.isNotEmpty) {
-              final pdfImage = pw.MemoryImage(pageBytes);
-              mergedPdf.addPage(
-                pw.Page(
-                  pageFormat: PdfPageFormat(page.width.toDouble(), page.height.toDouble()),
-                  build: (context) => pw.Image(
-                    pdfImage,
-                    fit: pw.BoxFit.contain,
-                  ),
-                ),
-              );
-              pageCount++;
-            } else {
-              debugPrint('Failed to render page $pageIndex at any resolution');
-            }
-          } catch (pageError) {
-            debugPrint('Error processing page $pageIndex: $pageError');
-          }
-        }
-        
-        if (pageCount > 0) {
-          final outputName = '$prefix.pdf';
-          final result = await ref.read(libraryProvider.notifier).savePdfBytes(
-            await mergedPdf.save(),
-            outputName,
-          );
-          
-          result.fold(
-            (failure) {
-              debugPrint('Failed to save merged PDF: ${failure.message}');
-            },
-            (pdfEntity) {
-              createdPdfs.add(pdfEntity);
-            },
-          );
-        }
-      } else {
-        // Create individual PDFs for each page
-        final pagesToSplit = List.generate(_pageImages.length, (index) => index + 1);
-        
-        for (final pageIndex in pagesToSplit) {
-          try {
-            final page = await pdfDoc.getPage(pageIndex);
-            
-            // Try rendering with progressively higher resolutions for better quality
-            List<int> resolutions = [3, 2, 1];
-            Uint8List? pageBytes;
-            
-            for (final resolution in resolutions) {
-              try {
-                final pageImage = await page.render(
-                  width: page.width * resolution,
-                  height: page.height * resolution,
-                );
-                pageBytes = pageImage?.bytes;
-                if (pageBytes != null && pageBytes.isNotEmpty) {
-                  debugPrint('Rendered page $pageIndex at ${resolution}x resolution');
-                  break;
-                }
-              } catch (renderError) {
-                debugPrint('Render failed at ${resolution}x for page $pageIndex: $renderError');
-                continue;
-              }
-            }
-            
-            if (pageBytes != null && pageBytes.isNotEmpty) {
-              // Create a new PDF with this page
-              final newPdf = pw.Document();
-              final pdfImage = pw.MemoryImage(pageBytes);
-              newPdf.addPage(
-                pw.Page(
-                  pageFormat: PdfPageFormat(page.width.toDouble(), page.height.toDouble()),
-                  build: (context) => pw.Image(
-                    pdfImage,
-                    fit: pw.BoxFit.contain,
-                  ),
-                ),
-              );
+      final selected = _splitMode == SplitMode.selectedPages;
+      final groups = selected
+          ? [_selectedPages.toList()..sort()]
+          : List.generate(_pageImages.length, (index) => [index + 1]);
 
-              final outputName = '${prefix}_page_$pageIndex.pdf';
-              
-              // Save using the library facade
-              final result = await ref.read(libraryProvider.notifier).savePdfBytes(
-                await newPdf.save(),
-                outputName,
-              );
-              
-              result.fold(
-                (failure) {
-                  debugPrint('Failed to save page $pageIndex: ${failure.message}');
-                },
-                (pdfEntity) {
-                  createdPdfs.add(pdfEntity);
-                },
-              );
-            } else {
-              debugPrint('Failed to render page $pageIndex at any resolution');
-            }
-          } catch (pageError) {
-            debugPrint('Error processing page $pageIndex: $pageError');
-          }
-        }
+      for (final pages in groups) {
+        final result = await ref.read(libraryProvider.notifier).savePdfBytes(
+              await NativeBridge.extract(widget.pdf.file.path, pages),
+              selected ? '$prefix.pdf' : '${prefix}_page_${pages.first}.pdf',
+            );
+        result.fold(
+          (failure) => throw Exception(failure.message),
+          createdPdfs.add,
+        );
       }
 
       if (mounted) {
