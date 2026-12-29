@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.3
+
+- Build signed Android APKs on Ubuntu and remove the unsigned iOS IPA build.
+
+
 ## 3.1.2
 
 - Prepare the merged PaperWise release for version 3.1.2.
