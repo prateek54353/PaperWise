@@ -1,0 +1,9 @@
+# Changelog
+
+## 3.1.1
+
+- Make PDF deletion and undo safer, and retain the undo index across restarts.
+- Run cache maintenance after the app becomes usable.
+- Show truthful indeterminate progress while PDFs merge.
+- Avoid disposing a PDF viewer controller before it has initialized.
+- Publish three signed Android ABI APKs and one unsigned iOS IPA from the version tag workflow.

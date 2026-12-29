@@ -19,7 +19,7 @@ class PdfViewerScreen extends ConsumerStatefulWidget {
 }
 
 class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
-  late PdfController _pdfController;
+  PdfController? _pdfController;
   bool _isLoading = true;
   int _currentPage = 1;
   int _totalPages = 0;
@@ -32,11 +32,12 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
 
   Future<void> _initController() async {
     try {
-      _pdfController = PdfController(
+      final controller = PdfController(
         document: PdfDocument.openFile(widget.pdf.file.path),
       );
+      _pdfController = controller;
 
-      final document = await _pdfController.document;
+      final document = await controller.document;
       if (mounted) {
         setState(() {
           _totalPages = document.pagesCount;
@@ -55,7 +56,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
 
   @override
   void dispose() {
-    _pdfController.dispose();
+    _pdfController?.dispose();
     super.dispose();
   }
 
@@ -132,8 +133,10 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : PdfView(
-              controller: _pdfController,
+          : _pdfController == null
+              ? const Center(child: Text('This PDF could not be opened.'))
+              : PdfView(
+              controller: _pdfController!,
               scrollDirection: Axis.vertical,
               pageSnapping: false,
               physics: const ClampingScrollPhysics(),

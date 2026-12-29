@@ -58,10 +58,18 @@ mixin LibraryActionsMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> 
   Future<void> deletePdf(PdfEntity pdf) async {
     final confirmed = await confirmDeletePdf(context, pdf.name);
     if (!confirmed || !mounted) return;
-    await ref.read(libraryProvider.notifier).deletePdf(pdf);
+    final deleted = await ref.read(libraryProvider.notifier).deletePdf(pdf);
+    if (!deleted) {
+      if (mounted) {
+        final failure = ref.read(libraryProvider).error;
+        if (failure != null) ErrorHandler.showError(context, failure);
+      }
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 8),
         content: Text('“${pdf.name}” deleted'),
         action: SnackBarAction(
           label: 'Undo',

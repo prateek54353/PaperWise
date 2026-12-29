@@ -17,7 +17,6 @@ class PdfMergeScreen extends ConsumerStatefulWidget {
 class _PdfMergeScreenState extends ConsumerState<PdfMergeScreen> {
   late List<PdfEntity> _orderedPdfs;
   bool _isMerging = false;
-  double _mergeProgress = 0.0;
   final Map<String, Uint8List> _pdfPreviews = {};
   bool _isLoadingPreviews = true;
 
@@ -100,26 +99,13 @@ class _PdfMergeScreenState extends ConsumerState<PdfMergeScreen> {
     if (outputName != null && mounted) {
       setState(() {
         _isMerging = true;
-        _mergeProgress = 0.0;
       });
-
-      // Simulate progress updates during merge
-      final totalPdfs = _orderedPdfs.length;
-      for (int i = 0; i < totalPdfs; i++) {
-        await Future.delayed(const Duration(milliseconds: 200));
-        if (mounted) {
-          setState(() {
-            _mergeProgress = ((i + 1) / totalPdfs * 100).clamp(0.0, 100.0);
-          });
-        }
-      }
 
       final result = await ref.read(libraryProvider.notifier).mergePdfs(_orderedPdfs, outputName);
       
       if (mounted) {
         setState(() {
           _isMerging = false;
-          _mergeProgress = 0.0;
         });
 
         result.fold(
@@ -184,18 +170,10 @@ class _PdfMergeScreenState extends ConsumerState<PdfMergeScreen> {
                   CircularProgressIndicator(color: colorScheme.primary),
                   const SizedBox(height: 16),
                   Text(
-                    'Merging PDFs... ${_mergeProgress.toInt()}%',
+                    'Merging PDFs…',
                     style: theme.textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: 200,
-                    child: LinearProgressIndicator(
-                      value: _mergeProgress / 100,
-                      color: colorScheme.primary,
-                      backgroundColor: colorScheme.surfaceContainerHighest,
-                    ),
-                  ),
                 ],
               ),
             )

@@ -10,7 +10,7 @@ Choose a source below. GitHub Releases is the project's release page; the other 
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="https://github.com/prateek54353/PaperWise/releases/latest"><strong>GitHub Releases</strong></a><br>Official APK releases</td>
+    <td align="center" width="50%"><a href="https://github.com/prateek54353/PaperWise/releases/latest"><strong>GitHub Releases</strong></a><br>Signed Android APKs and an unsigned iOS IPA</td>
     <td align="center" width="50%"><a href="https://www.openapk.net/paperwise/org.paperwise.app/"><strong>OpenAPK</strong></a><br>Open-source app listing</td>
   </tr>
   <tr>
@@ -32,7 +32,7 @@ PDFs are stored locally on your device. PaperWise is ad-free.
 
 ## Build from source
 
-The project uses Flutter. The repository's `.fvmrc` pins Flutter 3.22.2; install that version with [FVM](https://fvm.app/) or use a compatible Flutter SDK.
+The project uses Flutter. The repository's `.fvmrc` pins Flutter 3.32.8; install that version with [FVM](https://fvm.app/) or use a compatible Flutter SDK.
 
 ```sh
 git clone https://github.com/prateek54353/PaperWise.git
@@ -47,6 +47,8 @@ To build release APKs for Android:
 ```sh
 fvm flutter build apk --release --split-per-abi
 ```
+
+Pushing a version tag such as `v3.1.1` runs the GitHub Actions release workflow. It attaches three signed APKs (ARMv7, ARM64, and x86_64) and one unsigned IPA. Configure repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `STORE_PASSWORD` before tagging a release. The IPA is unsigned because App Store distribution requires the maintainer's Apple signing credentials.
 
 ## License
 

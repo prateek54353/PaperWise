@@ -1,10 +1,8 @@
+import 'package:paperwise_pdf_maker/core/services/native_bridge.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart' as pp;
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:pdfx/pdfx.dart' as pdfx;
 import 'package:paperwise_pdf_maker/core/constants/app_constants.dart';
 import 'package:paperwise_pdf_maker/features/library/data/services/library_file_system.dart';
 import 'package:paperwise_pdf_maker/features/library/data/services/library_paths.dart';
@@ -259,61 +257,8 @@ class LocalPdfDataSource implements PdfDataSource {
     String folderRelative = '',
   }) async {
     try {
-      final mergedPdf = pw.Document();
-
-      for (final pdfPath in pdfPaths) {
-        final file = File(pdfPath);
-        final pdfBytes = await file.readAsBytes();
-        final pdfDoc = await pdfx.PdfDocument.openData(pdfBytes);
-
-        for (var i = 1; i <= pdfDoc.pagesCount; i++) {
-          try {
-            final page = await pdfDoc.getPage(i);
-            const resolutions = [3, 2, 1];
-            Uint8List? pageBytes;
-
-            for (final resolution in resolutions) {
-              try {
-                final pageImage = await page.render(
-                  width: page.width * resolution,
-                  height: page.height * resolution,
-                );
-                pageBytes = pageImage?.bytes;
-                if (pageBytes != null && pageBytes.isNotEmpty) {
-                  break;
-                }
-              } catch (renderError) {
-                debugPrint(
-                    'Render failed at ${resolution}x for page $i: $renderError');
-                continue;
-              }
-            }
-
-            if (pageBytes != null && pageBytes.isNotEmpty) {
-              final pdfImage = pw.MemoryImage(pageBytes);
-              mergedPdf.addPage(
-                pw.Page(
-                  pageFormat: PdfPageFormat(
-                    page.width.toDouble(),
-                    page.height.toDouble(),
-                  ),
-                  build: (context) => pw.Image(
-                    pdfImage,
-                    fit: pw.BoxFit.contain,
-                  ),
-                ),
-              );
-            }
-          } catch (pageError) {
-            debugPrint('Error processing page $i from $pdfPath: $pageError');
-          }
-        }
-
-        await pdfDoc.close();
-      }
-
       await savePdfBytes(
-        await mergedPdf.save(),
+        await NativeBridge.merge(pdfPaths),
         outputName,
         folderRelative: folderRelative,
       );

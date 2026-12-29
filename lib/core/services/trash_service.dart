@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:convert';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
@@ -8,6 +9,45 @@ class TrashService {
   static final Map<String, File> _cachedFiles = {};
   static final Map<String, File> _trashFiles = {};
   static final Map<String, Timer> _undoTimers = {};
+  static bool _loaded = false;
+
+  static Future<File> _indexFile(Directory dir) async =>
+      File(path.join(dir.path, 'index.json'));
+
+  static Future<void> _loadIndex(Directory dir) async {
+    if (_loaded) return;
+    _loaded = true;
+    final index = await _indexFile(dir);
+    if (!await index.exists()) return;
+    try {
+      final entries = jsonDecode(await index.readAsString()) as Map<String, dynamic>;
+      for (final entry in entries.entries) {
+        final trash = File(entry.key);
+        if (!await trash.exists()) continue;
+        final originalPath = entry.value as String;
+        _trashFiles[originalPath] = trash;
+        final age = DateTime.now().difference((await trash.stat()).modified);
+        if (age >= const Duration(seconds: 8)) {
+          await trash.delete();
+          _trashFiles.remove(originalPath);
+        } else {
+          _undoTimers[originalPath] = Timer(
+            const Duration(seconds: 8) - age,
+            () => permanentlyDelete(originalPath),
+          );
+        }
+      }
+    } catch (_) {
+      // A damaged index must not prevent the library from opening.
+    }
+  }
+
+  static Future<void> _saveIndex(Directory dir) async {
+    final index = await _indexFile(dir);
+    await index.writeAsString(jsonEncode({
+      for (final entry in _trashFiles.entries) entry.value.path: entry.key,
+    }), flush: true);
+  }
 
   /// Get the trash directory
   static Future<Directory> getTrashDirectory() async {
@@ -17,6 +57,7 @@ class TrashService {
     if (!await trashDir.exists()) {
       await trashDir.create(recursive: true);
     }
+    await _loadIndex(trashDir);
     
     return trashDir;
   }
@@ -24,22 +65,34 @@ class TrashService {
   /// Move a file to trash instead of permanently deleting it
   static Future<String> moveToTrash(File file) async {
     final trashDir = await getTrashDirectory();
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final extension = path.extension(file.path);
-    final trashFileName = '${timestamp}_$extension';
+    await _loadIndex(trashDir);
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final trashFileName = '${timestamp}_${path.basename(file.path)}';
     final trashPath = path.join(trashDir.path, trashFileName);
     
     // Cache the original file for potential undo
     _cachedFiles[trashPath] = file;
     
-    // Copy file to trash
+    // Copy first, then remove the source. If source removal fails, roll back
+    // the copy so callers never report a successful delete while both remain.
     await file.copy(trashPath);
+    try {
+      await file.delete();
+    } catch (_) {
+      await File(trashPath).delete();
+      rethrow;
+    }
     
     // Store the trash file reference
     _trashFiles[file.path] = File(trashPath);
     
     // Set timer to permanently delete after 4 seconds (undo timeout)
-    _undoTimers[file.path] = Timer(const Duration(seconds: 4), () {
+    try {
+      await _saveIndex(trashDir);
+    } catch (_) {
+      // Keep the in-memory undo path usable if metadata persistence fails.
+    }
+    _undoTimers[file.path] = Timer(const Duration(seconds: 8), () {
       permanentlyDelete(file.path);
     });
     
@@ -48,11 +101,13 @@ class TrashService {
 
   /// Restore a file from trash
   static Future<bool> restoreFromTrash(String originalPath) async {
+    final dir = await getTrashDirectory();
     final trashPath = _trashFiles[originalPath];
     
     if (trashPath == null || !await trashPath.exists()) {
       return false;
     }
+    if (await File(originalPath).exists()) return false;
     
     // Cancel the undo timer
     _undoTimers[originalPath]?.cancel();
@@ -67,6 +122,7 @@ class TrashService {
       
       // Clean up references
       _trashFiles.remove(originalPath);
+      await _saveIndex(dir);
       _cachedFiles.remove(trashPath.path);
       
       // Also clean up original file reference from cache
@@ -80,6 +136,7 @@ class TrashService {
 
   /// Permanently delete a file from trash (call this after undo timeout)
   static Future<void> permanentlyDelete(String originalPath) async {
+    final dir = await getTrashDirectory();
     final trashPath = _trashFiles[originalPath];
     
     // Cancel the undo timer if still running
@@ -89,6 +146,7 @@ class TrashService {
     if (trashPath != null && await trashPath.exists()) {
       await trashPath.delete();
       _trashFiles.remove(originalPath);
+      await _saveIndex(dir);
       _cachedFiles.remove(trashPath.path);
     }
     
@@ -96,7 +154,7 @@ class TrashService {
     _cachedFiles.removeWhere((key, value) => value.path == originalPath);
   }
 
-  /// Empty the trash (call this on app startup)
+  /// Explicitly empty all trashed files.
   static Future<void> emptyTrash() async {
     // Cancel all pending timers
     for (final timer in _undoTimers.values) {
@@ -121,6 +179,8 @@ class TrashService {
   /// Clean up stale entries from internal maps (call periodically to prevent memory leaks)
   /// This removes entries where the trash file no longer exists
   static Future<void> cleanupStaleEntries() async {
+    final dir = await getTrashDirectory();
+    await _loadIndex(dir);
     // Clean up trash files map
     final staleTrashKeys = <String>[];
     for (final entry in _trashFiles.entries) {
@@ -133,6 +193,7 @@ class TrashService {
       _undoTimers[key]?.cancel();
       _undoTimers.remove(key);
     }
+    await _saveIndex(dir);
     
     // Clean up cached files map
     final staleCacheKeys = <String>[];
