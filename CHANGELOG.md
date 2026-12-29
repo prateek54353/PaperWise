@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.2
+
+- Prepare the merged PaperWise release for version 3.1.2.
+
+
 ## 3.1.1
 
 - Make PDF deletion and undo safer, and retain the undo index across restarts.
