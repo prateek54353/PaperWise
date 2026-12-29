@@ -350,19 +350,20 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     return result;
   }
 
-  Future<void> deletePdf(PdfEntity pdf) async {
-    await TrashService.moveToTrash(pdf.file);
-
-    final result = await facade.deletePdf(pdf);
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {
-        final updatedPdfs = List<PdfEntity>.from(state.pdfs);
-        updatedPdfs.removeWhere((p) => p.relativePath == pdf.relativePath);
-        state = state.copyWith(pdfs: updatedPdfs, error: null);
-      },
-    );
-    await _refreshFolders();
+  Future<bool> deletePdf(PdfEntity pdf) async {
+    try {
+      await TrashService.moveToTrash(pdf.file);
+      final updatedPdfs = List<PdfEntity>.from(state.pdfs);
+      updatedPdfs.removeWhere((p) => p.relativePath == pdf.relativePath);
+      state = state.copyWith(pdfs: updatedPdfs, error: null);
+      await _refreshFolders();
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        error: FileSystemFailure('Failed to delete PDF: $error'),
+      );
+      return false;
+    }
   }
 
   Future<void> undoDeletePdf(PdfEntity pdf) async {
@@ -379,22 +380,25 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
   Future<void> deleteSelectedPdfs() async {
     final selected = state.selectedPdfs;
-    final result = await facade.deletePdfs(selected);
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {
-        final updatedPdfs = List<PdfEntity>.from(state.pdfs);
-        for (final pdf in selected) {
-          updatedPdfs.removeWhere((p) => p.relativePath == pdf.relativePath);
-        }
-        state = state.copyWith(
-          pdfs: updatedPdfs,
-          selectedPdfPaths: {},
-          isSelectionMode: false,
-        );
-      },
-    );
+    final deleted = <String>{};
+    Object? firstError;
+    for (final pdf in selected) {
+      try {
+        await TrashService.moveToTrash(pdf.file);
+        deleted.add(pdf.relativePath);
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
     await _refreshFolders();
+    state = state.copyWith(
+      pdfs: state.pdfs.where((pdf) => !deleted.contains(pdf.relativePath)).toList(),
+      selectedPdfPaths: {},
+      isSelectionMode: false,
+      error: firstError == null
+          ? null
+          : FileSystemFailure('Some PDFs could not be deleted: $firstError'),
+    );
   }
 
   Future<void> sharePdf(PdfEntity pdf) async {

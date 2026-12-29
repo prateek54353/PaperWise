@@ -1,13 +1,14 @@
-name: Build and Release APK
+name: Build and Release PaperWise
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     permissions:
       contents: write
 
@@ -20,9 +21,15 @@ jobs:
         with:
           flutter-version: '3.32.8'
 
-      - name: Create Keystore and Properties Files
+      - name: Create signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/release-keystore.jks
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Configure KEYSTORE_BASE64 and Android signing secrets before publishing a release."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
 
 
       - name: Get dependencies
@@ -36,13 +43,32 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           STORE_FILE: release-keystore.jks
 
-      - name: Upload APKs to Release
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/app/outputs/flutter-apk/app-*-release.apk
-          # ADDED: This line tells the action to treat the 'file' input as a pattern
-          file_glob: true
-          tag: ${{ github.ref }}
-          overwrite: true
-          draft: true
+      - name: Build unsigned IPA
+        run: flutter build ipa --release --no-codesign
+        env:
+          CODE_SIGNING_ALLOWED: false
+
+      - name: Prepare four release assets
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-assets/PaperWise-3.1.1-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-assets/PaperWise-3.1.1-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk release-assets/PaperWise-3.1.1-x86_64.apk
+          cp build/ios/ipa/*.ipa release-assets/PaperWise-3.1.1-unsigned.ipa
+
+      - name: Verify APKs are signed
+        run: |
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then echo "apksigner was not found"; exit 1; fi
+          for apk in release-assets/*.apk; do
+            "$APKSIGNER" verify --verbose "$apk"
+          done
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PaperWise $TAG" --generate-notes
+          gh release upload "$TAG" release-assets/* --clobber

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:paperwise_pdf_maker/core/presentation/onboarding_screen.dart';
@@ -40,17 +42,20 @@ class _AppContentState extends ConsumerState<_AppContent> {
   }
 
   Future<void> _initializeApp() async {
-    // Clean up trash on app startup
-    await TrashService.emptyTrash();
-    
-    // Clean up stale trash entries to prevent memory leaks
-    await TrashService.cleanupStaleEntries();
-    
-    // Clean up thumbnail cache
-    await PdfThumbnailService().cleanupCache();
-    
     // Check for onboarding
     await _checkStatus();
+
+    // Maintenance is best-effort and must not delay the first usable screen.
+    unawaited(_runMaintenance());
+  }
+
+  Future<void> _runMaintenance() async {
+    try {
+      await TrashService.cleanupStaleEntries();
+      await PdfThumbnailService().cleanupCache();
+    } catch (error, stackTrace) {
+      debugPrint('PaperWise maintenance failed: $error\n$stackTrace');
+    }
   }
 
   Future<void> _checkStatus() async {
