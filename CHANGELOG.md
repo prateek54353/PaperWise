@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.4
+
+- Pin the Android release workflow to Java 17 for Gradle compatibility.
+
+
 ## 3.1.3
 
 - Build signed Android APKs on Ubuntu and remove the unsigned iOS IPA build.

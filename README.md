@@ -48,7 +48,7 @@ To build release APKs for Android:
 fvm flutter build apk --release --split-per-abi
 ```
 
-Pushing a version tag such as `v3.1.3` runs the GitHub Actions release workflow. It attaches three signed APKs (ARMv7, ARM64, and x86_64). Configure repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `STORE_PASSWORD` before tagging a release.
+Pushing a version tag such as `v3.1.4` runs the GitHub Actions release workflow. It attaches three signed APKs (ARMv7, ARM64, and x86_64). Configure repository Actions secrets `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, and `STORE_PASSWORD` before tagging a release.
 
 ## License
 
