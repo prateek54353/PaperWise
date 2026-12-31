@@ -1,6 +1,9 @@
+import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:paperwise_pdf_maker/features/library/data/services/library_paths.dart';
+import 'package:paperwise_pdf_maker/features/library/presentation/providers/library_provider.dart';
+import 'package:paperwise_pdf_maker/features/library/domain/entities/folder_entity.dart';
 import 'package:paperwise_pdf_maker/core/utils/extensions.dart';
 import 'package:paperwise_pdf_maker/features/settings/domain/value_objects/compression_level.dart';
 import 'package:paperwise_pdf_maker/features/settings/domain/value_objects/theme_mode.dart';
@@ -17,9 +20,8 @@ class SettingsScreen extends ConsumerWidget {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not launch $url')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not launch $url')));
       }
     }
   }
@@ -61,13 +63,17 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showUpdateDialog(
-      BuildContext context, String latestVersion, String releaseUrl) {
+    BuildContext context,
+    String latestVersion,
+    String releaseUrl,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Update Available'),
         content: Text(
-            'A new version ($latestVersion) is available. Would you like to update?'),
+          'A new version ($latestVersion) is available. Would you like to update?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -152,9 +158,7 @@ class SettingsScreen extends ConsumerWidget {
     final settings = settingsState.settings;
 
     if (settingsState.isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
@@ -187,19 +191,17 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => _showCompressionDialog(context, ref),
           ),
           _buildSectionHeader(context, 'Storage'),
-          FutureBuilder(
-            future: LibraryPaths.pdfRoot(),
-            builder: (context, snapshot) {
-              final path = snapshot.data?.path ?? 'Loading…';
-              return ListTile(
-                title: const Text('PDF library'),
-                subtitle: Text(
-                  'App-private folder. PDFs live in real directories under:\n$path',
-                ),
-                isThreeLine: true,
-              );
-            },
+          ListTile(
+            title: const Text('Default save directory'),
+            subtitle: Text(
+              settings.defaultSaveFolder.isEmpty
+                  ? 'Library root'
+                  : settings.defaultSaveFolder,
+            ),
+            trailing: const Icon(Icons.folder_open),
+            onTap: () => _chooseDefaultFolder(context, ref),
           ),
+          if (Platform.isAndroid) const _AutoExportTile(),
           SwitchListTile(
             title: const Text('Auto Cleanup Temp Files'),
             subtitle: const Text('Automatically clean temporary files'),
@@ -230,15 +232,63 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const AboutScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const AboutScreen()),
               );
             },
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _chooseDefaultFolder(BuildContext context, WidgetRef ref) async {
+    final result = await ref.read(libraryFacadeProvider).getAllFolders();
+    if (!context.mounted) return;
+    final folders = result.fold<List<FolderEntity>?>(
+      (_) => null,
+      (value) => value,
+    );
+    if (folders == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load library folders')),
+      );
+      return;
+    }
+    final current = ref.read(settingsProvider).settings.defaultSaveFolder;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Default save directory'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text(
+              'Choose a library folder for saves made from All Documents.',
+            ),
+          ),
+          for (final folder in ['', ...folders.map((f) => f.relativePath)])
+            ListTile(
+              leading: Icon(
+                folder == current
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(folder.isEmpty ? 'Library root' : folder),
+              onTap: () => Navigator.pop(dialogContext, folder),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || !context.mounted) return;
+    await ref.read(settingsProvider.notifier).updateDefaultSaveFolder(selected);
+    if (!context.mounted) return;
+    final error = ref.read(settingsProvider).error;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save directory preference')),
+      );
+      ref.read(settingsProvider.notifier).clearError();
+    }
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {
@@ -293,4 +343,50 @@ class SettingsScreen extends ConsumerWidget {
       },
     );
   }
+}
+
+class _AutoExportTile extends StatefulWidget {
+  const _AutoExportTile();
+
+  @override
+  State<_AutoExportTile> createState() => _AutoExportTileState();
+}
+
+class _AutoExportTileState extends State<_AutoExportTile> {
+  bool? enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted)
+      setState(() => enabled = prefs.getBool('autoExportDownloads') ?? false);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        title: const Text('Copy new PDFs to Downloads'),
+        subtitle: const Text('Also save a public copy in Downloads/PaperWise'),
+        value: enabled ?? false,
+        onChanged: enabled == null
+            ? null
+            : (value) async {
+                final prefs = await SharedPreferences.getInstance();
+                final saved = await prefs.setBool('autoExportDownloads', value);
+                if (mounted) {
+                  if (saved) {
+                    setState(() => enabled = value);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Could not save preference')),
+                    );
+                  }
+                }
+              },
+      );
 }

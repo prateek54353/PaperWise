@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../value_objects/compression_level.dart';
 
 class SettingsEntity {
+  final String defaultSaveFolder;
   final ThemeMode themeMode;
   final CompressionLevel compressionLevel;
   final bool useAmoledTheme;
@@ -9,6 +11,7 @@ class SettingsEntity {
   final Duration tempCleanupPeriod;
 
   const SettingsEntity({
+    this.defaultSaveFolder = '',
     this.themeMode = ThemeMode.system,
     this.compressionLevel = CompressionLevel.medium,
     this.useAmoledTheme = false,
@@ -17,6 +20,7 @@ class SettingsEntity {
   });
 
   SettingsEntity copyWith({
+    String? defaultSaveFolder,
     ThemeMode? themeMode,
     CompressionLevel? compressionLevel,
     bool? useAmoledTheme,
@@ -24,6 +28,7 @@ class SettingsEntity {
     Duration? tempCleanupPeriod,
   }) {
     return SettingsEntity(
+      defaultSaveFolder: defaultSaveFolder ?? this.defaultSaveFolder,
       themeMode: themeMode ?? this.themeMode,
       compressionLevel: compressionLevel ?? this.compressionLevel,
       useAmoledTheme: useAmoledTheme ?? this.useAmoledTheme,
@@ -37,6 +42,7 @@ class SettingsEntity {
       identical(this, other) ||
       other is SettingsEntity &&
           runtimeType == other.runtimeType &&
+          defaultSaveFolder == other.defaultSaveFolder &&
           themeMode == other.themeMode &&
           compressionLevel == other.compressionLevel &&
           useAmoledTheme == other.useAmoledTheme &&
@@ -44,7 +50,12 @@ class SettingsEntity {
           tempCleanupPeriod == other.tempCleanupPeriod;
 
   @override
-  int get hashCode =>
-      Object.hash(themeMode, compressionLevel, useAmoledTheme,
-          enableTempCleanup, tempCleanupPeriod);
+  int get hashCode => Object.hash(
+    defaultSaveFolder,
+    themeMode,
+    compressionLevel,
+    useAmoledTheme,
+    enableTempCleanup,
+    tempCleanupPeriod,
+  );
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../../domain/entities/settings_entity.dart';
 import '../../domain/value_objects/compression_level.dart';
 
 class SettingsModel {
+  final String defaultSaveFolder;
   final int themeModeIndex;
   final int compressionLevelIndex;
   final bool useAmoledTheme;
@@ -10,6 +12,7 @@ class SettingsModel {
   final int tempCleanupPeriodDays;
 
   const SettingsModel({
+    this.defaultSaveFolder = '',
     required this.themeModeIndex,
     required this.compressionLevelIndex,
     required this.useAmoledTheme,
@@ -20,6 +23,7 @@ class SettingsModel {
   // Convert from entity
   factory SettingsModel.fromEntity(SettingsEntity entity) {
     return SettingsModel(
+      defaultSaveFolder: entity.defaultSaveFolder,
       themeModeIndex: entity.themeMode.index,
       compressionLevelIndex: entity.compressionLevel.index,
       useAmoledTheme: entity.useAmoledTheme,
@@ -31,6 +35,7 @@ class SettingsModel {
   // Convert to entity
   SettingsEntity toEntity() {
     return SettingsEntity(
+      defaultSaveFolder: defaultSaveFolder,
       themeMode: ThemeMode.values[themeModeIndex],
       compressionLevel: CompressionLevel.values[compressionLevelIndex],
       useAmoledTheme: useAmoledTheme,
@@ -40,6 +45,7 @@ class SettingsModel {
   }
 
   SettingsModel copyWith({
+    String? defaultSaveFolder,
     int? themeModeIndex,
     int? compressionLevelIndex,
     bool? useAmoledTheme,
@@ -47,11 +53,14 @@ class SettingsModel {
     int? tempCleanupPeriodDays,
   }) {
     return SettingsModel(
+      defaultSaveFolder: defaultSaveFolder ?? this.defaultSaveFolder,
       themeModeIndex: themeModeIndex ?? this.themeModeIndex,
-      compressionLevelIndex: compressionLevelIndex ?? this.compressionLevelIndex,
+      compressionLevelIndex:
+          compressionLevelIndex ?? this.compressionLevelIndex,
       useAmoledTheme: useAmoledTheme ?? this.useAmoledTheme,
       enableTempCleanup: enableTempCleanup ?? this.enableTempCleanup,
-      tempCleanupPeriodDays: tempCleanupPeriodDays ?? this.tempCleanupPeriodDays,
+      tempCleanupPeriodDays:
+          tempCleanupPeriodDays ?? this.tempCleanupPeriodDays,
     );
   }
 }

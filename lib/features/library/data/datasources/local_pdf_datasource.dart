@@ -1,6 +1,10 @@
 import 'package:paperwise_pdf_maker/core/services/native_bridge.dart';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart' as pp;
 import 'package:paperwise_pdf_maker/core/constants/app_constants.dart';
@@ -38,8 +42,7 @@ abstract class PdfDataSource {
 }
 
 class LocalPdfDataSource implements PdfDataSource {
-  LocalPdfDataSource({LibraryFileSystem? fileSystem})
-      : _injected = fileSystem;
+  LocalPdfDataSource({LibraryFileSystem? fileSystem}) : _injected = fileSystem;
 
   final LibraryFileSystem? _injected;
   LibraryFileSystem? _cached;
@@ -88,8 +91,7 @@ class LocalPdfDataSource implements PdfDataSource {
           relativePath: relative,
           name: path.basename(dir.path),
           documentCount: await fs.countPdfs(relative, recursive: true),
-          directDocumentCount:
-              await fs.countPdfs(relative, recursive: false),
+          directDocumentCount: await fs.countPdfs(relative, recursive: false),
         ),
       );
     }
@@ -108,8 +110,7 @@ class LocalPdfDataSource implements PdfDataSource {
           relativePath: relative,
           name: path.basename(dir.path),
           documentCount: await fs.countPdfs(relative, recursive: true),
-          directDocumentCount:
-              await fs.countPdfs(relative, recursive: false),
+          directDocumentCount: await fs.countPdfs(relative, recursive: false),
         ),
       );
     }
@@ -195,6 +196,16 @@ class LocalPdfDataSource implements PdfDataSource {
   @override
   Future<String> downloadPdf(String pdfPath) async {
     try {
+      if (Platform.isAndroid) {
+        final sdk = (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+        if (sdk <= 28 && !(await Permission.storage.request()).isGranted) {
+          throw Exception(
+              'Storage permission is required to save to Downloads');
+        }
+        return await const MethodChannel('paperwise/native')
+                .invokeMethod<String>('exportPdf', {'path': pdfPath}) ??
+            (throw Exception('Export returned no location'));
+      }
       final downloadsDir = await pp.getDownloadsDirectory();
       if (downloadsDir == null) {
         throw Exception('Downloads directory not available');
@@ -244,6 +255,16 @@ class LocalPdfDataSource implements PdfDataSource {
         fileName,
         folderRelative: folderRelative,
       );
+      if (Platform.isAndroid) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (prefs.getBool('autoExportDownloads') ?? false) {
+            await downloadPdf(file.path);
+          }
+        } catch (e) {
+          debugPrint('Could not export PDF to Downloads: $e');
+        }
+      }
       return file.path;
     } catch (e) {
       throw Exception('Failed to save PDF: $e');

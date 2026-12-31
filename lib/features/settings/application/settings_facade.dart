@@ -23,18 +23,30 @@ class SettingsFacade {
     return await repository.getSettings();
   }
 
+  Future<Either<Failure, SettingsEntity>> updateDefaultSaveFolder(
+    String folder,
+  ) {
+    return updateSettings(defaultSaveFolder: folder);
+  }
+
   /// Update theme mode
-  Future<Either<Failure, SettingsEntity>> updateThemeMode(ThemeMode themeMode) async {
+  Future<Either<Failure, SettingsEntity>> updateThemeMode(
+    ThemeMode themeMode,
+  ) async {
     return await updateSettings(themeMode: themeMode);
   }
 
   /// Update compression level
-  Future<Either<Failure, SettingsEntity>> updateCompressionLevel(CompressionLevel level) async {
+  Future<Either<Failure, SettingsEntity>> updateCompressionLevel(
+    CompressionLevel level,
+  ) async {
     return await updateSettings(compressionLevel: level);
   }
 
   /// Update AMOLED theme preference
-  Future<Either<Failure, SettingsEntity>> updateAmoledTheme(bool useAmoled) async {
+  Future<Either<Failure, SettingsEntity>> updateAmoledTheme(
+    bool useAmoled,
+  ) async {
     return await updateSettings(useAmoledTheme: useAmoled);
   }
 

@@ -3,6 +3,10 @@ package org.paperwise.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Environment
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -37,6 +41,7 @@ class MainActivity : FlutterActivity() {
             thread {
                 try {
                     val value: Any? = when (call.method) {
+                        "exportPdf" -> exportPdf(call.argument<String>("path")!!)
                         "takeShared" -> takeShared()
                         "merge" -> {
                             val merger = PDFMergerUtility()
@@ -61,6 +66,49 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { result.error("native", e.message, null) }
                 }
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun exportPdf(sourcePath: String): String {
+        val source = File(sourcePath)
+        require(source.isFile) { "PDF is missing" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, source.name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PaperWise")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw java.io.IOException("Could not create download")
+            try {
+                val output = contentResolver.openOutputStream(uri)
+                    ?: throw java.io.IOException("Could not open download")
+                output.use { out -> source.inputStream().use { it.copyTo(out) } }
+                contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }, null, null)
+                return uri.toString()
+            } catch (e: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw e
+            }
+        }
+        val directory = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PaperWise")
+        if (!directory.exists() && !directory.mkdirs()) throw java.io.IOException("Cannot create Downloads folder")
+        var target = File(directory, source.name)
+        var index = 1
+        while (!target.createNewFile()) {
+            target = File(directory, "${source.nameWithoutExtension} (${index++}).pdf")
+        }
+        try {
+            source.copyTo(target, overwrite = true)
+            android.media.MediaScannerConnection.scanFile(this, arrayOf(target.path), arrayOf("application/pdf"), null)
+            return target.path
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
     }
 

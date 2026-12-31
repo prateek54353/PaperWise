@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:dartz/dartz.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:paperwise_pdf_maker/features/settings/presentation/providers/settings_provider.dart';
 import 'package:paperwise_pdf_maker/core/models/failure.dart';
 import 'package:paperwise_pdf_maker/core/services/trash_service.dart';
 import 'package:paperwise_pdf_maker/features/library/application/library_facade.dart';
@@ -24,6 +26,7 @@ class LibraryCrumb {
 /// `null` means the virtual All Documents view (every PDF in the library).
 /// An empty string means files sitting in the PDF root directory.
 class LibraryState {
+  final String defaultSaveFolder;
   final List<PdfEntity> pdfs;
   final List<FolderEntity> folders;
   final String? currentFolderRelative;
@@ -36,6 +39,7 @@ class LibraryState {
   final bool searchAllDocuments;
 
   const LibraryState({
+    this.defaultSaveFolder = '',
     this.pdfs = const [],
     this.folders = const [],
     this.currentFolderRelative,
@@ -98,9 +102,8 @@ class LibraryState {
 
     if (searchQuery.isNotEmpty) {
       final query = searchQuery.toLowerCase();
-      items = items
-          .where((pdf) => pdf.name.toLowerCase().contains(query))
-          .toList();
+      items =
+          items.where((pdf) => pdf.name.toLowerCase().contains(query)).toList();
     }
 
     if (sortOption == SortOption.name) {
@@ -135,10 +138,12 @@ class LibraryState {
       selectedPdfPaths.contains(pdf.relativePath);
 
   List<PdfEntity> get selectedPdfs {
-    return pdfs.where((pdf) => selectedPdfPaths.contains(pdf.relativePath)).toList();
+    return pdfs
+        .where((pdf) => selectedPdfPaths.contains(pdf.relativePath))
+        .toList();
   }
 
-  String get saveFolderRelative => currentFolderRelative ?? '';
+  String get saveFolderRelative => currentFolderRelative ?? defaultSaveFolder;
 
   LibraryState copyWith({
     List<PdfEntity>? pdfs,
@@ -154,6 +159,7 @@ class LibraryState {
     bool? searchAllDocuments,
   }) {
     return LibraryState(
+      defaultSaveFolder: defaultSaveFolder,
       pdfs: pdfs ?? this.pdfs,
       folders: folders ?? this.folders,
       currentFolderRelative: clearCurrentFolder
@@ -174,7 +180,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   final LibraryFacade facade;
   Timer? _searchDebounce;
 
-  LibraryNotifier(this.facade) : super(const LibraryState()) {
+  LibraryNotifier(this.facade, {String defaultSaveFolder = ''})
+      : super(LibraryState(defaultSaveFolder: defaultSaveFolder)) {
     loadPdfs();
   }
 
@@ -253,10 +260,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     final parent = parentRelative ?? state.currentFolderRelative ?? '';
     final result = await facade.createFolder(parent, name);
     await result.fold((_) async {}, (_) async => loadPdfs());
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {});
     return result;
   }
 
@@ -266,10 +270,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   ) async {
     final result = await facade.createFolder(parentRelative, name);
     await result.fold((_) async {}, (_) async => loadPdfs());
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {});
     return result;
   }
 
@@ -284,10 +285,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       }
       await loadPdfs();
     });
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {});
     return result;
   }
 
@@ -306,10 +304,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         await loadPdfs();
       }
     });
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {});
     return result;
   }
 
@@ -317,13 +312,12 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     FolderEntity folder,
     String destinationParent,
   ) async {
-    final result =
-        await facade.moveFolder(folder.relativePath, destinationParent);
-    await result.fold((_) async {}, (_) async => loadPdfs());
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
+    final result = await facade.moveFolder(
+      folder.relativePath,
+      destinationParent,
     );
+    await result.fold((_) async {}, (_) async => loadPdfs());
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {});
     return result;
   }
 
@@ -392,7 +386,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
     await _refreshFolders();
     state = state.copyWith(
-      pdfs: state.pdfs.where((pdf) => !deleted.contains(pdf.relativePath)).toList(),
+      pdfs: state.pdfs
+          .where((pdf) => !deleted.contains(pdf.relativePath))
+          .toList(),
       selectedPdfPaths: {},
       isSelectionMode: false,
       error: firstError == null
@@ -418,26 +414,26 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
   Future<void> renamePdf(PdfEntity pdf, String newName) async {
     final result = await facade.renamePdf(pdf, newName);
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (updatedPdf) {
-        final updatedPdfs = List<PdfEntity>.from(state.pdfs);
-        final index = updatedPdfs
-            .indexWhere((p) => p.relativePath == pdf.relativePath);
-        if (index != -1) {
-          updatedPdfs[index] = updatedPdf;
-        }
-        state = state.copyWith(pdfs: updatedPdfs);
-      },
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (
+      updatedPdf,
+    ) {
+      final updatedPdfs = List<PdfEntity>.from(state.pdfs);
+      final index = updatedPdfs.indexWhere(
+        (p) => p.relativePath == pdf.relativePath,
+      );
+      if (index != -1) {
+        updatedPdfs[index] = updatedPdf;
+      }
+      state = state.copyWith(pdfs: updatedPdfs);
+    });
   }
 
   Future<void> downloadPdf(PdfEntity pdf) async {
     final result = await facade.downloadPdf(pdf);
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {},
-    );
+    result.fold((failure) {
+      state = state.copyWith(error: failure);
+      throw Exception(failure.message);
+    }, (_) {});
   }
 
   void toggleSelectionMode() {
@@ -490,17 +486,11 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
   void selectAll() {
     final allPaths = state.visiblePdfs.map((pdf) => pdf.relativePath).toSet();
-    state = state.copyWith(
-      selectedPdfPaths: allPaths,
-      isSelectionMode: true,
-    );
+    state = state.copyWith(selectedPdfPaths: allPaths, isSelectionMode: true);
   }
 
   void clearSelection() {
-    state = state.copyWith(
-      selectedPdfPaths: {},
-      isSelectionMode: false,
-    );
+    state = state.copyWith(selectedPdfPaths: {}, isSelectionMode: false);
   }
 
   Future<Either<Failure, PdfEntity>> savePdfBytes(
@@ -514,14 +504,13 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       fileName,
       folderRelative: folder,
     );
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (pdfEntity) {
-        final updatedPdfs = List<PdfEntity>.from(state.pdfs);
-        updatedPdfs.add(pdfEntity);
-        state = state.copyWith(pdfs: updatedPdfs, error: null);
-      },
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (
+      pdfEntity,
+    ) {
+      final updatedPdfs = List<PdfEntity>.from(state.pdfs);
+      updatedPdfs.add(pdfEntity);
+      state = state.copyWith(pdfs: updatedPdfs, error: null);
+    });
     await _refreshFolders();
     return result;
   }
@@ -535,12 +524,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       outputName,
       folderRelative: state.saveFolderRelative,
     );
-    result.fold(
-      (failure) => state = state.copyWith(error: failure),
-      (_) {
-        loadPdfs();
-      },
-    );
+    result.fold((failure) => state = state.copyWith(error: failure), (_) {
+      loadPdfs();
+    });
     return result;
   }
 }
@@ -559,8 +545,12 @@ final libraryFacadeProvider = Provider<LibraryFacade>((ref) {
   return LibraryFacade(repository);
 });
 
-final libraryProvider =
-    StateNotifierProvider<LibraryNotifier, LibraryState>((ref) {
+final libraryProvider = StateNotifierProvider<LibraryNotifier, LibraryState>((
+  ref,
+) {
   final facade = ref.watch(libraryFacadeProvider);
-  return LibraryNotifier(facade);
+  final defaultFolder = ref.watch(
+    settingsProvider.select((state) => state.settings.defaultSaveFolder),
+  );
+  return LibraryNotifier(facade, defaultSaveFolder: defaultFolder);
 });

@@ -37,7 +37,8 @@ class SettingsState {
 class SettingsNotifier extends StateNotifier<SettingsState> {
   final SettingsFacade facade;
 
-  SettingsNotifier(this.facade) : super(const SettingsState(settings: SettingsEntity())) {
+  SettingsNotifier(this.facade)
+    : super(const SettingsState(settings: SettingsEntity())) {
     _loadSettings();
   }
 
@@ -46,7 +47,16 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     final result = await facade.getSettings();
     result.fold(
       (failure) => state = state.copyWith(isLoading: false, error: failure),
-      (settings) => state = state.copyWith(isLoading: false, settings: settings),
+      (settings) =>
+          state = state.copyWith(isLoading: false, settings: settings),
+    );
+  }
+
+  Future<void> updateDefaultSaveFolder(String folder) async {
+    final result = await facade.updateDefaultSaveFolder(folder);
+    result.fold(
+      (failure) => state = state.copyWith(error: failure),
+      (settings) => state = state.copyWith(settings: settings),
     );
   }
 
@@ -108,7 +118,9 @@ final settingsFacadeProvider = Provider<SettingsFacade>((ref) {
   return SettingsFacade(repository);
 });
 
-final settingsProvider = StateNotifierProvider<SettingsNotifier, SettingsState>((ref) {
-  final facade = ref.watch(settingsFacadeProvider);
-  return SettingsNotifier(facade);
-});
+final settingsProvider = StateNotifierProvider<SettingsNotifier, SettingsState>(
+  (ref) {
+    final facade = ref.watch(settingsFacadeProvider);
+    return SettingsNotifier(facade);
+  },
+);

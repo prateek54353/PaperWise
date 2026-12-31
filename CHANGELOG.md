@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.5
+
+- Add a configurable default library save folder.
+- Export PDFs to Android Downloads and add an optional automatic export setting.
+
 ## 3.1.4
 
 - Pin the Android release workflow to Java 17 for Gradle compatibility.
